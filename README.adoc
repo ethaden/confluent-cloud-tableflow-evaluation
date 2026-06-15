@@ -1,0 +1,126 @@
+= Demo for setting up Confluent Platform with CP Flink using KIND (Kubernetes in Docker)
+
+This demo show how to set up Confluent Platform with CP Flink using KIND (Kubernetes in Docker).
+
+== Preconditions
+
+You need to have the following configuration:
+
+* An Azure-based Confluent Cloud Kafka cluster
+
+== Setup
+
+You can either create your own topic or let the Datagen Source connector set one up for you.
+If you create your own, make sure to leave the schema empty (or use exactly the same schema as for the Datagen Source Connector).
+
+Create a Datagen Source Connector either using one of the standard examples (e.g. "orders") or by providing a custom schema.
+You can use this example, but make sure to configure the AVRO format explicitly:
+
+```json
+{
+  "type": "record",
+  "namespace": "io.confluent.example.csta.ethaden",
+  "name": "PhysicalMeasurement",
+  "doc": "Sample schema for testing Confluent",
+  "connect.name": "io.confluent.example.csta.ethaden.PhysicalMeasurement",
+  "connect.parameters": {
+    "io.confluent.connect.avro.field.doc.name": "A measurement name",
+    "io.confluent.connect.avro.field.doc.unit": "The physical unit",
+    "io.confluent.connect.avro.field.doc.value": "The value of the measurement",
+    "io.confluent.connect.avro.record.doc": "Sample schema for testing Confluent"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "doc": "A measurement name",
+      "type": {
+        "type": "string",
+        "arg.properties": { 
+          "options": [
+            "Sensor_0",
+            "Sensor_1",
+            "Sensor_2",
+            "Sensor_3",
+            "Sensor_4"
+          ]
+	    }
+	  }
+    },
+    {
+      "name": "value",
+      "type": "double",
+      "doc": "The value of the measurement"
+    },
+    {
+      "name": "unit",
+      "doc": "The physical unit",
+      "type": {
+        "type": "string",
+        "arg.properties": { 
+	      "options": [
+	        "°C",
+	        "K",
+	        "m/s",
+	        "Pa",
+	        "dB"
+	      ]
+	    }
+	  }
+    }
+  ]
+}
+```
+Make sure you get lots of messages (e.g. configure the connector to send a message every 100 ms).
+Start the connector.
+
+Enable Tableflow with Delta tables for the topic as described here:
+https://docs.confluent.io/cloud/current/topics/tableflow/how-to-guides/configure-storage.html#az-data-lake-storage[Tableflow with Azure Data Lake Storage].
+
+Configure Unity catalog integration as described here:
+https://docs.confluent.io/cloud/current/topics/tableflow/how-to-guides/catalog-integration/integrate-with-unity-catalog.html[Integrate Tableflow with Unity Catalog in Confluent Cloud]
+
+Note: Grant the following additional roles to your Databricks service principal:
+
+* "EXTERNAL USE LOCATION" on the external location where your Delta Tables are located.
+* "EXTERNAL USE TABLE" on your Databricks Catalog
+
+Make sure that the underlying Databricks Metastore has "external delta sharing" and "external data access" enabled.
+
+== Query data in your Databricks workspace with SQL
+
+You can use SQL queries running on serverless compute for querying your Delta tables. A simple query selects just everything:
+
+```SQL
+SELECT * FROM <your catalog name>.`<your schema name>`.<your table name>;
+```
+
+This will just result in a snapshot of the current content of the table. This is not a streaming query.
+Actually, with serverless compute, it is not possible to stream data from tables or external sources.
+You'd need to use dedicated compute for that.
+
+== Streaming data in a notebook with PySpark
+
+Create (or use) an "All-purpose compute" in your Databricks workspace, use access mode "Dedicated" if possible for more accurate measurements.
+
+Create a new Python notebook with the latest Version of Pyspark.
+
+In the first cell add the adapted code 
+
+Notebooks are not designed for printing output row by row as terminals.
+Getting a similar user experience anyway requires a trick.
+The code example writes to standard output, but standard output is not shown in the Notebook itself.
+
+Instead, open the "Terminal, Logs" tab (lower right corner next the notebook) and open a "Terminal".
+
+Access the stdout of the compute directly (you will see other messages except for the ones we print in the Notebook, too, but that doesn't matter too much):
+
+```console
+tail -f /databricks/driver/logs/stdout
+```
+
+
+== Shutting down your resources
+
+```console
+kind delete cluster
+```
