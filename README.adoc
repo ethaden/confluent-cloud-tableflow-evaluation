@@ -1,6 +1,8 @@
-= Demo for setting up Confluent Platform with CP Flink using KIND (Kubernetes in Docker)
+= Demo for how to evaluate the latency of Confluent Tableflow on Azure in Databricks
 
-This demo show how to set up Confluent Platform with CP Flink using KIND (Kubernetes in Docker).
+This demo shows how to evaluate the latency of Confluent Tableflow on Azure in Databricks
+Note: This is experimental and still work in progress. Handle with care.
+Neither the author nor Confluent is liable for the content of this repo.
 
 == Preconditions
 
