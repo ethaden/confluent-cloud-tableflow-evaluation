@@ -58,21 +58,35 @@ You can use this example, but make sure to configure the AVRO format explicitly:
       "doc": "The physical unit",
       "type": {
         "type": "string",
-        "arg.properties": { 
-	      "options": [
-	        "°C",
-	        "K",
-	        "m/s",
-	        "Pa",
-	        "dB"
-	      ]
-	    }
-	  }
+        "arg.properties": {
+          "options": [
+            "°C",
+            "K",
+            "m/s",
+            "Pa",
+            "dB"
+          ]
+        }
+      }
+	  },
+    {
+      "name": "description",
+      "doc": "A description",
+      "type": {
+        "type": "string",
+          "arg.properties": { 
+          "options": [
+            "An example description"
+          ]
+        }
+      }
     }
   ]
 }
 ```
-Make sure you get lots of messages (e.g. configure the connector to send a message every 100 ms).
+Make sure you get a sufficient number of messages, i.e. start by configuring the connector to send a message every 1000 ms, which is the default.
+The corresponding setting is called `Max interval between messages (ms)` in the UI.
+
 Start the connector.
 
 Enable Tableflow with Delta tables for the topic as described here:
@@ -120,9 +134,100 @@ Access the stdout of the compute directly (you will see other messages except fo
 tail -f /databricks/driver/logs/stdout
 ```
 
+== Querying results
+
+The results of the evaluation are also written to a new delta table.
+This table is completely managed by Databricks.
+Look into the code example for details on how to configure it.
+
+Let's assume your catalog is named `ethaden_boyk_databricks_catalog`, 
+you are using the `default` schema and your result table is called `ethaden_azure_tableflow_topic_with_latency`.
+Query the results like this (limitted to the latest 20 rows in this example):
+
+```sql
+select * from ethaden_boyk_databricks_catalog.default.ethaden_azure_tableflow_topic_with_latency ORDER BY "$$timestamp" DESC limit 20;
+```
+
+You can get some basic statistics like this:
+
+```sql
+select min(batch_latency_minutes), max(batch_latency_minutes), mean(batch_latency_minutes), stddev(batch_latency_minutes) from ethaden_boyk_databricks_catalog.default.ethaden_azure_tableflow_topic_with_latency ORDER BY "$$timestamp"
+```
+
+A typical result for the default settings could look like this for `batch_latency_minutes`:
+
+[cols="1,1,1,1"]
+|===
+|min |max	|mean	|stddev
+
+|0.13 |14.29 |10.083065373787923 |2.856476182733008
+|===
+
+== High-throughput topic
+
+The latency of Tableflow depends on
+
+* the configured timeout for compacting data (default: 15 min)
+* the amount of data in the topic
+
+Data is compacted either if the timeout occurs of if the size of the new events exceeds the threshold (typically: 100 MB).
+
+Let's update our connector to produce many more events per second and see what happens to the latency.
+Use the UI for setting the value of `Max interval between messages (ms)` to a significantly smaller value, e.g. `50`.
+We will get 200 times as many messages per second as before. However, the total size of the messages is still quite small as the individual message payload is still small.
+
+We will see that a single connect task simply is not capable of producing that many messages per second. Either we need to configure the connector with more than one task (which requires at least a standard Kafka cluster in Confluent Cloud). Or we increase the size of each message.
+
+Let's do the latter: We update the schema of the connector such that the only "random" option for the description field is a very, very long text. You can use the updated schema found in `schemas/large-measurement.json`. If you take a closer look at the only allowed option for the description field you might realize that we are now feeding Kafka with Kafka.
+
+The size of each message will go up significantly. Still, each message is rather small.
+With a configured maximal interval of 50 ms between messages (which the connector can not do when using just one task), we reach a data rate of approximately 300 kB/s with the larger schema. With this data rate we should reach the 100 MB threshold in about 5.6 minutes. Let's see if what happens to the latency now.
+
+Update the statistics query from above to also include a field called `10_90_quantile`. This will result in a lower and an upper latency bound in which 80% of all the data lies inbetween (i.e. only 10% have a smaller latency than the lower bound and only 10% have a larger latency than the larger bound):
+
+```sql
+select min(batch_latency_minutes), max(batch_latency_minutes), mean(batch_latency_minutes), stddev(batch_latency_minutes), percentile_approx(batch_latency_minutes, array(0.1, 0.9)) AS 10_90_quantile from ethaden_boyk_databricks_catalog.default.ethaden_azure_tableflow_topic_with_latency ORDER BY "$$timestamp"
+```
+
+The result could look like this for `batch_latency_minutes`:
+
+[cols="1,1,1,1,1"]
+|===
+|min |max	|mean	|stddev |10_90_quantile
+
+|2.06	|10.98	|6.524110977970321	|2.579620775819918	|[2.96,10.09]
+|===
+
+We can see that the `mean` of the latency is already significantly lower due to the more frequent compaction.
+
+Let's go one step further and write huge blocks of random data into the `description` field instead of world literature.
+
+Update the connector to use the schema found in `schemas/huge-measurement.json`.
+You will see more than 2 MB/s being written by the connector now.
+
+You need to restart the evaluation code as not all potential schema evolutions are supported at the moment. Please check the docs.
+
+The numbers look very good, though:
+
+[cols="1,1,1,1,1"]
+|===
+|min |max	|mean	|stddev |10_90_quantile
+
+|0.36	|5.3 |2.7278112738061067 |1.3310606587965337 |[0.9,4.57]
+|===
+
 
 == Shutting down your resources
 
-```console
-kind delete cluster
-```
+For avoiding costs, make sure to:
+
+* Delete the Dategen connector
+* Disable Tableflow for the topic(s)
+* Stop the stream query in the python notebook in your Databricks workspace
+* Make sure your Databricks compute node shuts down
+
+Additionally, you can:
+
+* Remove the data in your Storage account
+* Disable Unity catalog integration
+* Delete the topics used for testing

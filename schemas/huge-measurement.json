@@ -1,0 +1,66 @@
+{
+  "type": "record",
+  "namespace": "io.confluent.example.csta.ethaden",
+  "name": "PhysicalMeasurement",
+  "doc": "Sample schema for testing Confluent",
+  "connect.name": "io.confluent.example.csta.ethaden.PhysicalMeasurement",
+  "connect.parameters": {
+    "io.confluent.connect.avro.field.doc.name": "A measurement name",
+    "io.confluent.connect.avro.field.doc.unit": "The physical unit",
+    "io.confluent.connect.avro.field.doc.value": "The value of the measurement",
+    "io.confluent.connect.avro.record.doc": "Sample schema for testing Confluent"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "doc": "A measurement name",
+      "type": {
+        "type": "string",
+        "arg.properties": { 
+          "options": [
+            "Sensor_0",
+            "Sensor_1",
+            "Sensor_2",
+            "Sensor_3",
+            "Sensor_4"
+          ]
+	    }
+	  }
+    },
+    {
+      "name": "value",
+      "type": "double",
+      "doc": "The value of the measurement"
+    },
+    {
+      "name": "unit",
+      "doc": "The physical unit",
+      "type": {
+        "type": "string",
+        "arg.properties": {
+          "options": [
+            "°C",
+            "K",
+            "m/s",
+            "Pa",
+            "dB"
+          ]
+        }
+      }
+	  },
+    {
+      "name": "description",
+      "doc": "A description",
+      "type": {
+        "type": "string",
+          "arg.properties": { 
+           "length":
+                {
+                  "min": 50000,
+                  "max": 70000
+                }
+        }
+      }
+    }
+  ]
+}
