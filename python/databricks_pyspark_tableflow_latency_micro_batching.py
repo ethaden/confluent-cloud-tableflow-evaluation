@@ -43,6 +43,7 @@ if delete_earlier_latency_results:
 # Read a Databricks table as a streaming DataFrame
 streaming_df = (spark.readStream.format("delta")
     .option("startingVersion", "latest") # Just read new rows, not existing ones
+    .option("skipChangeCommits", "true") # Ignore any changes
     .table(table_name)
 )
 
@@ -102,6 +103,7 @@ delta_table_stream = (stream_with_latency_df.writeStream
         queryName="stream_with_latency",
         format="delta",
         checkpointLocation=checkpoint_location,
+        trigger="processingTime 1 second",
         outputMode="Append"
     ))
 
